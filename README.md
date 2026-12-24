@@ -93,6 +93,8 @@ To add another, edit the library source or open a pull request.
 
 Build and run instructions will be added with the first working version. A run will need one more MPI rank than there are GPUs, because the director doesn't use one.
 
+fortrareal is designed to run on clusters managed by SLURM, using `mpirun` inside a batch job. See [Running under SLURM](docs/design.md#running-under-slurm) for a draft batch script.
+
 ## Background
 
 fortrareal is the Fortran successor to [PararealGPU.jl](https://github.com/NonDairyNeutrino/PararealGPU.jl), which was developed for the master's thesis [_Scalable Parallel-in-Time Integration for Equations of Motion_](https://github.com/nondairyneutrino/thesis).
