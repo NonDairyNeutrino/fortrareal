@@ -37,7 +37,7 @@ It is a Fortran successor to [PararealGPU.jl](https://github.com/NonDairyNeutrin
 | MPI ownership | The user's program initializes and finalizes MPI | The library can be used inside a larger MPI program |
 | Precision | Single (32-bit) by default, set by one constant | Consumer GPUs are much faster in single precision than in double |
 | Cluster use | Plain MPI program, launched with `mpirun` inside a SLURM allocation | No scheduler-specific code in the library |
-| Build | `fpm`, with CUF in `.f90` files compiled with `-cuda` | Resolves module order automatically |
+| Build | CMake, linking with `-cuda` | Handles MPI and multi-rank tests itself; `fpm` leaves both to the user |
 
 ## Terms
 
@@ -108,6 +108,8 @@ A thread copies its slice into local arrays, does all its time steps there, and 
 | `distribution` | Slice counts and offsets, communicators, GPU assignment | `kinds` |
 | `checkpoint` | Save and load the solution | `kinds`, `problem` |
 | `parareal` | The iteration loop | all of the above |
+
+CUDA Fortran goes in `.cuf` files and host-only code in `.f90` files. `nvfortran` recognizes `.cuf` by name, so `-cuda` is passed only when linking. Passing it when compiling silently disables array bounds checking, even in host code. Anything with device code, including `problem` and `integrators`, is therefore a `.cuf` file and is not bounds-checked.
 
 `integrators` uses `problem`, so `problem` must never use `integrators`. That is why the integrator names live in `kinds`.
 

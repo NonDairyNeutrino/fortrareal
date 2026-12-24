@@ -28,7 +28,7 @@ fortrareal spreads this work over MPI ranks:
 
 ## Defining a problem
 
-You describe your system in a Fortran module named `problem`, which is compiled together with the library. You don't need to write any GPU kernels. This example is three equal masses under Newtonian gravity:
+You describe your system in a Fortran module named `problem`, in a `.cuf` file, which is compiled together with the library. You don't need to write any GPU kernels. This example is three equal masses under Newtonian gravity:
 
 ```fortran
 module problem
@@ -88,10 +88,25 @@ To add another, edit the library source or open a pull request.
 ## Requirements
 
 - The [NVIDIA HPC SDK](https://developer.nvidia.com/hpc-sdk), which includes `nvfortran` and a CUDA-aware MPI
-- The [Fortran Package Manager](https://fpm.fortran-lang.org/) (`fpm`)
+- [CMake](https://cmake.org/)
 - One or more NVIDIA GPUs to run the solver; compiling doesn't need one
 
-Build and run instructions will be added with the first working version. A run will need one more MPI rank than there are GPUs, because the director doesn't use one.
+## Building
+
+Put the SDK's compiler and MPI on your `PATH`, then configure and build:
+
+```bash
+SDK=/opt/nvidia/hpc_sdk/Linux_x86_64/26.11   # adjust to your install
+export PATH=$SDK/comm_libs/hpcx/bin:$SDK/compilers/bin:$PATH
+
+FC=nvfortran cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+cmake --build build
+mpirun -n 2 build/fortrareal
+```
+
+`Debug` checks array bounds in `.f90` files and prints tracebacks. CUDA Fortran (`.cuf`) files are not bounds-checked. Use `-DCMAKE_BUILD_TYPE=Release` for real runs.
+
+A run needs one more MPI rank than there are GPUs, because the director doesn't use one.
 
 fortrareal is designed to run on clusters managed by SLURM, using `mpirun` inside a batch job. See [Running under SLURM](docs/design.md#running-under-slurm) for a draft batch script.
 
