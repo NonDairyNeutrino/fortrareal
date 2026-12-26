@@ -1,6 +1,6 @@
 # fortrareal design
 
-Status: initial design, 2026-12-24. Nothing is implemented yet.
+Status: updated 2026-12-26. The skeleton is in place: the `parareal_solve` loop runs over MPI with stubs for the sweep, scatter, fine propagation, gather and convergence test.
 
 ## Purpose
 
@@ -32,7 +32,7 @@ It is a Fortran successor to [PararealGPU.jl](https://github.com/NonDairyNeutrin
 | Integrators | Fixed menu, chosen at compile time | The kernel needs only the chosen integrator |
 | MPI roles | Dedicated director plus one worker per GPU | Clean separation of duties |
 | Convergence | Same test as PararealGPU.jl | Simple, and comparable with earlier results |
-| Output | Arrays returned on the director, plus checkpoints | The library only computes |
+| Output | Caller's arrays, filled on the director, plus checkpoints | The library only computes |
 | Restart | Only when the caller asks for it | A leftover checkpoint is never picked up by accident |
 | MPI ownership | The user's program initializes and finalizes MPI | The library can be used inside a larger MPI program |
 | Precision | Single (32-bit) by default, set by one constant | Consumer GPUs are much faster in single precision than in double |
@@ -43,12 +43,13 @@ It is a Fortran successor to [PararealGPU.jl](https://github.com/NonDairyNeutrin
 
 | Symbol | Meaning |
 |---|---|
-| `N` | Number of time slices, which is `ncoarse` in code |
-| `ncoarse` | Coarse steps over the whole interval, one per slice |
-| `nfine` | Fine steps per slice |
+| `N` | Number of time slices, and of coarse steps over the whole interval. `coarse_disc` in code |
+| `fine_disc` | Fine steps per slice |
 | `U(n)` | Current solution at the end of slice `n`; `U(0)` is the initial condition |
 | `G` | Coarse propagator: one step of the coarse integrator across a slice |
-| `F` | Fine propagator: `nfine` steps of the fine integrator across a slice |
+| `F` | Fine propagator: `fine_disc` steps of the fine integrator across a slice |
+
+This document numbers slice boundaries from 0 to `N`, as the Parareal literature does. Arrays in the code start at 1, so `U(n)` is stored at index `n+1`.
 
 ## User interface
 
@@ -71,23 +72,27 @@ The routine is compiled for both host and device because the director calls it o
 
 Every MPI rank makes the same call:
 
-    call parareal_solve(t0, tf, x0, v0, ncoarse, nfine, t, x, v, iterations [, tol] [, comm])
+    call parareal_solve(time, position, velocity, fine_disc, iterations [, tol] [, comm])
 
-| Argument | Intent | Type and shape |
-|---|---|---|
-| `t0`, `tf` | in | `real(wp)` |
-| `x0`, `v0` | in | `real(wp)`, `(3, nbody)` |
-| `ncoarse`, `nfine` | in | `integer` |
-| `t` | out, allocatable | `real(wp)`, `(0:ncoarse)` |
-| `x`, `v` | out, allocatable | `real(wp)`, `(3, nbody, 0:ncoarse)` |
-| `iterations` | out | `integer` |
-| `tol` | in, optional | `real(wp)`, default `sqrt(epsilon(1.0_wp))` |
-| `comm` | in, optional | `type(MPI_Comm)`, default `MPI_COMM_WORLD` |
+The caller allocates the arrays and fills in what is already known. The solver fills in the rest.
 
-- **Outputs:** the solver allocates `t`, `x` and `v`, on the director only. They stay unallocated on workers. The caller never has to size them, so there is no shape to check.
-- **`iterations`:** required. A value below `ncoarse` means the tolerance test ended the run early. A value equal to `ncoarse` means the result is the serial fine solution, with no speedup. There is no separate `converged` flag, because every run that returns has converged.
+| Argument | Intent | Type and shape | Set by the caller |
+|---|---|---|---|
+| `time` | inout | `real(wp)`, `(N+1)` | first and last elements: start and end time |
+| `position` | inout | `real(wp)`, `(3, nbody, N+1)` | `(:, :, 1)`: initial positions |
+| `velocity` | inout | `real(wp)`, `(3, nbody, N+1)` | `(:, :, 1)`: initial velocities |
+| `fine_disc` | in | `integer` | fine steps per slice |
+| `iterations` | out | `integer` | |
+| `tol` | in, optional | `real(wp)` | default `sqrt(epsilon(1.0_wp))` |
+| `comm` | in, optional | `type(MPI_Comm)` | default `MPI_COMM_WORLD` |
+
+- **Arrays:** every rank passes them, set up identically. Only the director's copies receive the solution.
+- **Indices:** they start at 1, the Fortran default. There are `N+1` points for `N` slices.
+- **Slice count:** `N` is `size(time) - 1`, so it is not passed separately and cannot disagree with the arrays.
+- **Shape check:** `position` and `velocity` must have shape `(3, nbody, size(time))`. The solver checks this itself, because Fortran would not: a mismatch is a fatal error.
+- **Times:** slices are of equal length. The solver fills in the times between the first and last.
+- **`iterations`:** required. A value below `N` means the tolerance test ended the run early. A value equal to `N` means the result is the serial fine solution, with no speedup. There is no separate `converged` flag, because every run that returns has converged.
 - **`comm`:** lets a larger MPI program give the solver a subset of its ranks.
-- **Names:** Fortran is case-insensitive, so `N` and `n` would be the same variable. The code calls the slice count `ncoarse`.
 - **Checkpoint settings:** to be added as optional arguments at the end, once the checkpoint design is settled.
 
 ## Array layout
@@ -226,7 +231,7 @@ At the time limit, SLURM sends each task SIGTERM and then SIGKILL after a short,
 
 ## Checkpoint and restart
 
-A checkpoint holds the current `U` and what is needed to confirm it matches the run: `nbody`, `N`, the time interval, `nfine`, both integrators and the precision. A mismatch is an error.
+A checkpoint holds the current `U` and what is needed to confirm it matches the run: `nbody`, `N`, the time interval, `fine_disc`, both integrators and the precision. A mismatch is an error.
 
 The solver resumes only when the caller asks it to. If the requested checkpoint is missing or unreadable, that is an error; the solver never falls back to a fresh start.
 
