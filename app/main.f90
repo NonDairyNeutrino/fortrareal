@@ -1,28 +1,29 @@
 program main
     use mpi_f08
+    use parareal
+    use kinds, only: wp
+    use problem, only: nbody
+
     implicit none
-    integer :: rank
-    integer :: nranks
+
+    real(wp), allocatable :: time(:), position(:, :, :), velocity(:, :, :)
+    integer :: coarse_disc, fine_disc, iterations
 
     ! start MPI
     call MPI_Init()
-    ! get this rank's id
-    call MPI_Comm_rank(MPI_COMM_WORLD, rank)
-    ! get the number of ranks
-    call MPI_Comm_size(MPI_COMM_WORLD, nranks)
 
-    if (nranks < 2) then
-        print *, "Fewer than 2 ranks; aborting."
-        ! kill every rank
-        call MPI_Finalize()
-        error stop 1
-    end if
+    coarse_disc = 128
+    fine_disc   = 128
+    allocate(time(coarse_disc + 1))
+    allocate(position(3, nbody, coarse_disc + 1))
+    allocate(velocity(3, nbody, coarse_disc + 1))
 
-    if (rank == 0) then
-        print *, "I'm the director on rank ", rank, "!"
-    else
-        print *, "I'm a worker on rank ", rank, "!"
-    end if
+    time(1) = 0.0_wp
+    time(coarse_disc + 1) = 1.0_wp
+    position(:, :, 1) = 0.0_wp
+    velocity(:, :, 1) = 0.0_wp
+
+    call parareal_solve(time, position, velocity, fine_disc, iterations)
 
     ! stop MPI
     call MPI_Finalize()
