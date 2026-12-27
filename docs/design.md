@@ -105,7 +105,7 @@ A thread copies its slice into local arrays, does all its time steps there, and 
 
 | Module | Responsibility | Uses |
 |---|---|---|
-| `kinds` | Precision (`wp`), matching MPI datatype, and integrator names | none |
+| `kinds` | Precision (`wp`), matching MPI datatype, and integrator names | `mpi_f08` |
 | `problem` | The user's physics and compile-time choices | `kinds` |
 | `integrators` | One single-step routine per integrator, for host and device | `kinds`, `problem` |
 | `fine_kernel` | CUF kernel that applies `F` to a worker's slices | `integrators` |
