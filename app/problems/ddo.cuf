@@ -1,0 +1,27 @@
+module problem
+    use kinds, only: wp, SYMP_EULER, VERLET
+    implicit none
+    integer, parameter :: nbodies = 3
+    integer, parameter :: coarse_integrator = SYMP_EULER
+    integer, parameter :: fine_integrator = VERLET
+
+    real(wp), parameter :: pi = acos(-1.0_wp)
+    real(wp), parameter :: ang_freq = 2.0_wp * pi
+    real(wp), parameter :: damping = 1.0_wp
+    real(wp), parameter :: drive_strength = 1.0_wp
+    real(wp), parameter :: drive_ang_freq = 1.0_wp
+
+    contains
+
+    attributes(host, device) subroutine acceleration(time, position, velocity, acc)
+        real(wp), intent(in) :: time, position(3, nbodies), velocity(3, nbodies)
+        real(wp), intent(out) :: acc(3, nbodies)
+        real(wp) :: natural(3, nbodies), damped(3, nbodies), driven(3, nbodies)
+
+        natural = -ang_freq**2 * position
+        damped  = 2.0_wp * damping * velocity
+        driven  = drive_strength * cos(drive_ang_freq * time)
+        acc = natural - damped + driven
+    end subroutine acceleration
+
+end module problem
