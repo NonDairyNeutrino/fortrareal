@@ -1,0 +1,3 @@
+[check]
+file-extensions = ["f90", "cuf"]
+ignore = ["C003", "S091"]
