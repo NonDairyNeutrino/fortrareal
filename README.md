@@ -104,7 +104,7 @@ cmake --build build --target free
 mpirun -n 2 build/free
 ```
 
-Each problem is a file `app/problems/<name>.cuf`, built as its own executable, `build/<name>`. To add one, create the file; CMake finds it on the next build. `cmake --build build` builds them all.
+Each problem is a file `app/problems/<name>.cuf`, built as its own executable, `build/<name>`. To add one, create the file; CMake finds it on the next `cmake --build build`, which builds them all. To use `--target` with a new problem, configure again first.
 
 `Debug` checks array bounds in `.f90` files and prints tracebacks. CUDA Fortran (`.cuf`) files are not bounds-checked. Use `-DCMAKE_BUILD_TYPE=Release` for real runs.
 
