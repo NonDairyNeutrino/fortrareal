@@ -1,0 +1,18 @@
+module problem
+    use kinds, only: wp, SYMP_EULER, VERLET
+    implicit none
+    integer, parameter :: nbodies = 3
+    real(wp), parameter :: pi = acos(-1.0_wp)
+    real(wp), parameter :: ang_freq = 2.0_wp * pi
+    integer, parameter :: coarse_integrator = SYMP_EULER
+    integer, parameter :: fine_integrator = VERLET
+
+    contains
+
+    attributes(host, device) subroutine acceleration(time, position, velocity, acc)
+        real(wp), intent(in) :: time, position(3, nbodies), velocity(3, nbodies)
+        real(wp), intent(out) :: acc(3, nbodies)
+        acc = -ang_freq**2 * position
+    end subroutine acceleration
+
+end module problem
