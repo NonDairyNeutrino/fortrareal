@@ -1,4 +1,0 @@
-module problem
-	implicit none
-	integer, parameter :: nbody = 3
-end module problem
