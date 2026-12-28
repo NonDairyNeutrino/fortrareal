@@ -1,6 +1,6 @@
 module parareal
     use kinds, only: wp
-    use problem, only: nbody
+    use problem, only: nbodies
     use mpi_f08
     implicit none
 
@@ -37,13 +37,13 @@ module parareal
         end if
 
         ! check if position length matches time
-        if (any(shape(position) /= [3, nbody, size(time)])) then
+        if (any(shape(position) /= [3, nbodies, size(time)])) then
             print *, "Position array does not have the right dimensions"
             call MPI_Abort(comm_local, 1)
         end if
 
         ! check if velocity length matches time
-        if (any(shape(velocity) /= [3, nbody, size(time)])) then
+        if (any(shape(velocity) /= [3, nbodies, size(time)])) then
             print *, "Velocity array does not have the right dimensions"
             call MPI_Abort(comm_local, 1)
         end if

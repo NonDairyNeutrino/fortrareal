@@ -26,7 +26,7 @@ It is a Fortran successor to [PararealGPU.jl](https://github.com/NonDairyNeutrin
 |---|---|---|
 | Data | Plain arrays, no derived types for state | Moves directly between host, GPU and MPI |
 | GPU parallelism | One GPU thread propagates one time slice | Threads never communicate during fine propagation |
-| `nbody` | Compile-time constant | Lets each thread hold its state in fixed-size local arrays |
+| `nbodies` | Compile-time constant | Lets each thread hold its state in fixed-size local arrays |
 | User physics | A module named `problem`, compiled with the library | CUF kernels cannot take a procedure as an argument |
 | Forces | `acceleration(t, x, v, a)` | Covers drag, magnetic and time-dependent forces |
 | Integrators | Fixed menu, chosen at compile time | The kernel needs only the chosen integrator |
@@ -55,16 +55,16 @@ This document numbers slice boundaries from 0 to `N`, as the Parareal literature
 
 ### Compile time: the `problem` module
 
-The user writes a module named `problem` that provides:
+The user writes a module named `problem`, in a file `app/problems/<name>.cuf`, which CMake finds automatically. Each problem gets its own build of the library, with its own module directory, and an executable named after it. The module provides:
 
 | Name | Kind | Meaning |
 |---|---|---|
-| `nbody` | integer `parameter` | Number of bodies |
-| `coarse_scheme` | integer `parameter` | Coarse integrator |
-| `fine_scheme` | integer `parameter` | Fine integrator |
+| `nbodies` | integer `parameter` | Number of bodies |
+| `coarse_integrator` | integer `parameter` | Coarse integrator |
+| `fine_integrator` | integer `parameter` | Fine integrator |
 | `acceleration` | `attributes(host, device)` subroutine | Accelerations of all bodies |
 
-`acceleration(t, x, v, a)` receives the time and the positions and velocities of every body, and fills all of `a`. `x`, `v` and `a` have shape `(3, nbody)`. It is a subroutine, not an array-valued function, to avoid temporary arrays in the kernel's inner loop.
+`acceleration(t, x, v, a)` receives the time and the positions and velocities of every body, and fills all of `a`. `x`, `v` and `a` have shape `(3, nbodies)`. It is a subroutine, not an array-valued function, to avoid temporary arrays in the kernel's inner loop.
 
 The routine is compiled for both host and device because the director calls it on the CPU and the workers call it on the GPU. Constants such as masses should be `parameter`s, because device code cannot read ordinary host module variables.
 
@@ -79,8 +79,8 @@ The caller allocates the arrays and fills in what is already known. The solver f
 | Argument | Intent | Type and shape | Set by the caller |
 |---|---|---|---|
 | `time` | inout | `real(wp)`, `(N+1)` | first and last elements: start and end time |
-| `position` | inout | `real(wp)`, `(3, nbody, N+1)` | `(:, :, 1)`: initial positions |
-| `velocity` | inout | `real(wp)`, `(3, nbody, N+1)` | `(:, :, 1)`: initial velocities |
+| `position` | inout | `real(wp)`, `(3, nbodies, N+1)` | `(:, :, 1)`: initial positions |
+| `velocity` | inout | `real(wp)`, `(3, nbodies, N+1)` | `(:, :, 1)`: initial velocities |
 | `fine_disc` | in | `integer` | fine steps per slice |
 | `iterations` | out | `integer` | |
 | `tol` | in, optional | `real(wp)` | default `sqrt(epsilon(1.0_wp))` |
@@ -89,7 +89,7 @@ The caller allocates the arrays and fills in what is already known. The solver f
 - **Arrays:** every rank passes them, set up identically. Only the director's copies receive the solution.
 - **Indices:** they start at 1, the Fortran default. There are `N+1` points for `N` slices.
 - **Slice count:** `N` is `size(time) - 1`, so it is not passed separately and cannot disagree with the arrays.
-- **Shape check:** `position` and `velocity` must have shape `(3, nbody, size(time))`. The solver checks this itself, because Fortran would not: a mismatch is a fatal error.
+- **Shape check:** `position` and `velocity` must have shape `(3, nbodies, size(time))`. The solver checks this itself, because Fortran would not: a mismatch is a fatal error.
 - **Times:** slices are of equal length. The solver fills in the times between the first and last.
 - **`iterations`:** required. A value below `N` means the tolerance test ended the run early. A value equal to `N` means the result is the serial fine solution, with no speedup. There is no separate `converged` flag, because every run that returns has converged.
 - **`comm`:** lets a larger MPI program give the solver a subset of its ranks.
@@ -97,7 +97,7 @@ The caller allocates the arrays and fills in what is already known. The solver f
 
 ## Array layout
 
-State arrays are `(3, nbody, slice)`. Fortran is column-major, so a block of consecutive slices is contiguous and can be one MPI buffer. This matters because the `mpi_f08` module in the installed MPI does not support non-contiguous array sections.
+State arrays are `(3, nbodies, slice)`. Fortran is column-major, so a block of consecutive slices is contiguous and can be one MPI buffer. This matters because the `mpi_f08` module in the installed MPI does not support non-contiguous array sections.
 
 A thread copies its slice into local arrays, does all its time steps there, and writes back only the final state. Global GPU memory is therefore touched only at the start and end of a slice, so this layout should cost the GPU little.
 
@@ -185,7 +185,7 @@ Known limitation: this norm averages over slices. In a run with many slices, one
 - **Why the `mod`:** a scheduler may show each rank all of a node's GPUs, or only its own as device 0. The formula handles both.
 - **Sharing check:** workers on a node compare the PCI addresses of their chosen GPUs. Two workers with the same address are sharing a GPU, which is an error. Counting visible GPUs cannot detect this, because a worker that sees only one GPU may be set up correctly.
 
-Per iteration, the director sends and receives 6 × `nbody` numbers per slice in each direction. For 10 bodies and 100,000 slices, that is 24 MB each way in single precision and 48 MB in double.
+Per iteration, the director sends and receives 6 × `nbodies` numbers per slice in each direction. For 10 bodies and 100,000 slices, that is 24 MB each way in single precision and 48 MB in double.
 
 The MPI datatype must follow `wp`: `MPI_REAL` for single precision and `MPI_DOUBLE_PRECISION` for double. Define it next to `wp`, so the two cannot disagree.
 
@@ -231,7 +231,7 @@ At the time limit, SLURM sends each task SIGTERM and then SIGKILL after a short,
 
 ## Checkpoint and restart
 
-A checkpoint holds the current `U` and what is needed to confirm it matches the run: `nbody`, `N`, the time interval, `fine_disc`, both integrators and the precision. A mismatch is an error.
+A checkpoint holds the current `U` and what is needed to confirm it matches the run: `nbodies`, `N`, the time interval, `fine_disc`, both integrators and the precision. A mismatch is an error.
 
 The solver resumes only when the caller asks it to. If the requested checkpoint is missing or unreadable, that is an error; the solver never falls back to a fresh start.
 
@@ -263,7 +263,7 @@ The development machine has no NVIDIA GPU, so tests fall into two groups.
 
 ## Limits to keep in mind
 
-- **Body count.** One thread computes every force in its slice. For pairwise forces that is about `nbody²` work per step, so the design suits few bodies and many slices.
+- **Body count.** One thread computes every force in its slice. For pairwise forces that is about `nbodies²` work per step, so the design suits few bodies and many slices.
 - **Thread memory.** Beyond roughly 20 bodies in single precision, or 10 in double (both estimates), thread-local state no longer fits in registers and spills to slower memory.
 - **Rounding error.** In single precision, more fine steps eventually make the result worse, not better. The best achievable accuracy is limited, so a high-order integrator with fewer steps is often the better choice.
 - **Idle GPUs.** GPUs wait while the director sweeps. A pipelined design could hide part of that cost, but was not chosen because it is more complex.

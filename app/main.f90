@@ -2,7 +2,7 @@ program main
     use mpi_f08
     use parareal
     use kinds, only: wp
-    use problem, only: nbody
+    use problem, only: nbodies
 
     implicit none
 
@@ -15,8 +15,8 @@ program main
     coarse_disc = 128
     fine_disc   = 128
     allocate(time(coarse_disc + 1))
-    allocate(position(3, nbody, coarse_disc + 1))
-    allocate(velocity(3, nbody, coarse_disc + 1))
+    allocate(position(3, nbodies, coarse_disc + 1))
+    allocate(velocity(3, nbodies, coarse_disc + 1))
 
     time(1) = 0.0_wp
     time(coarse_disc + 1) = 1.0_wp

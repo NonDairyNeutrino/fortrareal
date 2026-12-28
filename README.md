@@ -32,28 +32,28 @@ You describe your system in a Fortran module named `problem`, in a `.cuf` file, 
 
 ```fortran
 module problem
-  use kinds, only: wp, scheme_symplectic_euler, scheme_rk4
+  use kinds, only: wp, SYMP_EULER, RK4
   implicit none
 
-  integer,  parameter :: nbody = 3
-  real(wp), parameter :: mass(nbody) = [1.0_wp, 1.0_wp, 1.0_wp]
+  integer,  parameter :: nbodies = 3
+  real(wp), parameter :: mass(nbodies) = [1.0_wp, 1.0_wp, 1.0_wp]
 
-  integer, parameter :: coarse_scheme = scheme_symplectic_euler
-  integer, parameter :: fine_scheme   = scheme_rk4
+  integer, parameter :: coarse_integrator = SYMP_EULER
+  integer, parameter :: fine_integrator   = RK4
 
 contains
 
   ! Newtonian gravity with G = 1
   attributes(host, device) subroutine acceleration(t, x, v, a)
     real(wp), value       :: t
-    real(wp), intent(in)  :: x(3, nbody), v(3, nbody)
-    real(wp), intent(out) :: a(3, nbody)
+    real(wp), intent(in)  :: x(3, nbodies), v(3, nbodies)
+    real(wp), intent(out) :: a(3, nbodies)
     real(wp) :: r(3), d2
     integer  :: i, j
 
     a = 0.0_wp
-    do i = 1, nbody
-      do j = 1, nbody
+    do i = 1, nbodies
+      do j = 1, nbodies
         if (i == j) cycle
         r  = x(:, j) - x(:, i)
         d2 = r(1)**2 + r(2)**2 + r(3)**2
@@ -100,9 +100,11 @@ SDK=/opt/nvidia/hpc_sdk/Linux_x86_64/26.11   # adjust to your install
 export PATH=$SDK/comm_libs/hpcx/bin:$SDK/compilers/bin:$PATH
 
 FC=nvfortran cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
-cmake --build build
-mpirun -n 2 build/fortrareal
+cmake --build build --target free
+mpirun -n 2 build/free
 ```
+
+Each problem is a file `app/problems/<name>.cuf`, built as its own executable, `build/<name>`. To add one, create the file; CMake finds it on the next build. `cmake --build build` builds them all.
 
 `Debug` checks array bounds in `.f90` files and prints tracebacks. CUDA Fortran (`.cuf`) files are not bounds-checked. Use `-DCMAKE_BUILD_TYPE=Release` for real runs.
 

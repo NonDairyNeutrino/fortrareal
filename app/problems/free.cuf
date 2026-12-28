@@ -1,0 +1,16 @@
+module problem
+    use kinds, only: wp, SYMP_EULER, VERLET
+    implicit none
+    integer, parameter :: nbodies = 3
+    integer, parameter :: coarse_integrator = SYMP_EULER
+    integer, parameter :: fine_integrator = VERLET
+
+    contains
+
+    attributes(host, device) subroutine acceleration(time, position, velocity, acc)
+        real(wp), intent(in) :: time, position(3, nbodies), velocity(3, nbodies)
+        real(wp), intent(out) :: acc(3, nbodies)
+        acc = 0.0_wp
+    end subroutine acceleration
+
+end module problem
