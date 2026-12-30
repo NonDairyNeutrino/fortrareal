@@ -1,0 +1,127 @@
+module integrators
+    use kinds, only: wp, EULER, SYMP_EULER, VERLET, RK4, YOSHIDA4
+    use problem, only: nbodies, acceleration, coarse_integrator, fine_integrator
+    implicit none
+    real(wp), parameter :: w1 = 1 / (2 - 2.0_wp ** (1.0_wp / 3.0_wp))
+    real(wp), parameter :: w0 = -2.0_wp ** (1.0_wp / 3.0_wp) * w1
+
+    contains
+
+    attributes(host, device) subroutine euler_step(time_step, time, position, velocity)
+        real(wp), intent(in) :: time_step, time
+        real(wp), intent(inout) :: position(3, nbodies), velocity(3, nbodies)
+        real(wp) :: acc(3, nbodies)
+
+        call acceleration(time, position, velocity, acc)
+        position = position + velocity * time_step
+        velocity = velocity + acc * time_step
+    end subroutine euler_step
+
+    attributes(host, device) subroutine symp_euler_step(time_step, time, position, velocity)
+        real(wp), intent(in) :: time_step, time
+        real(wp), intent(inout) :: position(3, nbodies), velocity(3, nbodies)
+        real(wp) :: acc(3, nbodies)
+
+        call acceleration(time, position, velocity, acc)
+        velocity = velocity + acc * time_step
+        position = position + velocity * time_step
+    end subroutine symp_euler_step
+
+    attributes(host, device) subroutine velocity_verlet_step(time_step, time, position, velocity)
+        real(wp), intent(in) :: time_step, time
+        real(wp), intent(inout) :: position(3, nbodies), velocity(3, nbodies)
+        real(wp) :: acc_old(3, nbodies), acc_new(3, nbodies), v(3, nbodies)
+
+        call acceleration(time, position, velocity, acc_old)
+        position = position + velocity * time_step + 0.5_wp * acc_old * time_step**2
+        v = velocity + acc_old * time_step
+        call acceleration(time + time_step, position, v, acc_new)
+        velocity = velocity + (acc_old + acc_new) * 0.5_wp* time_step
+    end subroutine velocity_verlet_step
+
+    attributes(host, device) subroutine rk4_step(time_step, time, position, velocity)
+        real(wp), intent(in) :: time_step, time
+        real(wp), intent(inout) :: position(3, nbodies), velocity(3, nbodies)
+        real(wp) :: kx1(3, nbodies), kx2(3, nbodies), kx3(3, nbodies), kx4(3, nbodies)
+        real(wp) :: kv1(3, nbodies), kv2(3, nbodies), kv3(3, nbodies), kv4(3, nbodies)
+        real(wp) :: x(3, nbodies)
+
+        kx1 = velocity
+        call acceleration(time, position, velocity, kv1)
+        kx2 = velocity + kv1 * time_step * 0.5_wp
+        x = position + kx1 * time_step * 0.5_wp
+        call acceleration(time + time_step * 0.5_wp, x, kx2, kv2)
+        kx3 = velocity + kv2 * time_step * 0.5_wp
+        x = position + kx2 * time_step * 0.5_wp
+        call acceleration(time + time_step * 0.5_wp, x, kx3, kv3)
+        kx4 = velocity + kv3 * time_step
+        x = position + kx3 * time_step
+        call acceleration(time + time_step, x, kx4, kv4)
+        position = position + (kx1 + 2*kx2 + 2*kx3 + kx4) * time_step / 6
+        velocity = velocity + (kv1 + 2*kv2 + 2*kv3 + kv4) * time_step / 6
+    end subroutine rk4_step
+
+    ! drops to first-order-error when acceleration is velocity-dependent
+    attributes(host, device) subroutine yoshida4_step(time_step, time, position, velocity)
+        real(wp), intent(in) :: time_step, time
+        real(wp), intent(inout) :: position(3, nbodies), velocity(3, nbodies)
+        real(wp) :: c1, c2, c3, c4, d1, d2, d3, acc(3, nbodies)
+
+        c1 = w1 / 2
+        c4 = c1
+        c2 = (w0 + w1) / 2
+        c3 = c2
+        d1 = w1
+        d3 = d1
+        d2 = w0
+
+        position = position + c1 * velocity * time_step
+        call acceleration(time + c1 * time_step, position, velocity, acc)
+        velocity = velocity + d1 * acc * time_step
+
+        position = position + c2 * velocity * time_step
+        call acceleration(time + (c1 + c2) * time_step, position, velocity, acc)
+        velocity = velocity + d2 * acc * time_step
+
+        position = position + c3 * velocity * time_step
+        call acceleration(time + (c1 + c2 + c3) * time_step, position, velocity, acc)
+        velocity = velocity + d3 * acc * time_step
+
+        position = position + c4 * velocity * time_step
+    end subroutine yoshida4_step
+
+    attributes(host, device) subroutine step(integrator, time_step, time, position, velocity)
+        integer, intent(in) :: integrator
+        real(wp), intent(in) :: time_step, time
+        real(wp), intent(inout) :: position(3, nbodies), velocity(3, nbodies)
+        select case (integrator)
+        case (EULER)
+            call euler_step(time_step, time, position, velocity)
+        case (SYMP_EULER)
+            call symp_euler_step(time_step, time, position, velocity)
+        case (VERLET)
+            call velocity_verlet_step(time_step, time, position, velocity)
+        case (RK4)
+            call rk4_step(time_step, time, position, velocity)
+        case (YOSHIDA4)
+            call yoshida4_step(time_step, time, position, velocity)
+        case default
+            print *, "unknown integrator given; see documentation for available integrators."
+            stop
+        end select
+    end subroutine step
+
+    attributes(host, device) subroutine coarse_step(time_step, time, position, velocity)
+        real(wp), intent(in) :: time_step, time
+        real(wp), intent(inout) :: position(3, nbodies), velocity(3, nbodies)
+
+        call step(coarse_integrator, time_step, time, position, velocity)
+    end subroutine coarse_step
+
+    attributes(host, device) subroutine fine_step(time_step, time, position, velocity)
+        real(wp), intent(in) :: time_step, time
+        real(wp), intent(inout) :: position(3, nbodies), velocity(3, nbodies)
+
+        call step(fine_integrator, time_step, time, position, velocity)
+    end subroutine fine_step
+end module integrators

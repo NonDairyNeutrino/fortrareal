@@ -12,7 +12,7 @@ add_compile_options("$<$<CONFIG:Debug>:-traceback>")
 file(GLOB problems CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/app/problems/*.cuf)
 foreach(file IN LISTS problems)
   cmake_path(GET file STEM p)
-  add_library(parareal_${p} src/kinds.f90 ${file} src/parareal.f90)
+  add_library(parareal_${p} src/kinds.f90 ${file} src/parareal.f90 src/integrators.cuf)
 
   # Every problem produces a problem.mod, so each needs its own module directory
   set(mod_dir ${CMAKE_CURRENT_BINARY_DIR}/mod/${p})
