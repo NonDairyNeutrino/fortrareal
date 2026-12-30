@@ -248,7 +248,7 @@ On restart, `G_old(n)` must be recomputed as `G(U(n-1))` from the loaded states.
 The development machine has no NVIDIA GPU, so tests fall into two groups.
 
 **Without a GPU:**
-- Integrator order, on problems with exact solutions.
+- Integrator order, on problems with exact solutions, against both the exact solution and finer steps. These run in double precision: `wp` is the default real, which the test targets promote with `-r8`.
 - The sweep and correction, with a serial fine propagator.
 - Slice counts and offsets, including uneven division.
 - The MPI loop, with a stub for the fine propagator that uses host arrays.

@@ -102,6 +102,7 @@ export PATH=$SDK/comm_libs/hpcx/bin:$SDK/compilers/bin:$PATH
 FC=nvfortran cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build --target free
 mpirun -n 2 build/free
+ctest --test-dir build --output-on-failure
 ```
 
 Each problem is a file `app/problems/<name>.cuf`, built as its own executable, `build/<name>`. To add one, create the file; CMake finds it on the next `cmake --build build`, which builds them all. To use `--target` with a new problem, configure again first.
